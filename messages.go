@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"html"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -174,7 +176,73 @@ func summary(m *chat.Message) string {
 		return "(attachment: " + m.Attachment[0].ContentName + ")"
 	}
 	if len(m.CardsV2) > 0 || len(m.Cards) > 0 {
+		if t := cardTitle(m); t != "" {
+			return "(card: " + t + ")"
+		}
 		return "(card)"
 	}
 	return ""
+}
+
+func cardTitle(m *chat.Message) string {
+	for _, t := range cardTexts(m) {
+		if t = oneLine(t); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+var htmlTag = regexp.MustCompile(`<[^>]*>`)
+
+func cardText(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.TrimSpace(html.UnescapeString(htmlTag.ReplaceAllString(s, "")))
+}
+
+func cardTexts(m *chat.Message) []string {
+	var ts []string
+	add := func(ss ...string) {
+		for _, s := range ss {
+			if s = cardText(s); s != "" {
+				ts = append(ts, s)
+			}
+		}
+	}
+	for _, c := range m.CardsV2 {
+		if c.Card == nil {
+			continue
+		}
+		if h := c.Card.Header; h != nil {
+			add(h.Title, h.Subtitle)
+		}
+		for _, sec := range c.Card.Sections {
+			add(sec.Header)
+			for _, w := range sec.Widgets {
+				if d := w.DecoratedText; d != nil {
+					add(d.TopLabel, d.Text, d.BottomLabel)
+				}
+				if p := w.TextParagraph; p != nil {
+					add(p.Text)
+				}
+			}
+		}
+	}
+	for _, c := range m.Cards {
+		if h := c.Header; h != nil {
+			add(h.Title, h.Subtitle)
+		}
+		for _, sec := range c.Sections {
+			add(sec.Header)
+			for _, w := range sec.Widgets {
+				if kv := w.KeyValue; kv != nil {
+					add(kv.TopLabel, kv.Content, kv.BottomLabel)
+				}
+				if p := w.TextParagraph; p != nil {
+					add(p.Text)
+				}
+			}
+		}
+	}
+	return ts
 }

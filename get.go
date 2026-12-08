@@ -56,6 +56,9 @@ func formatMessage(c *cache, m *chat.Message) string {
 	if text := strings.TrimRight(m.Text, "\n"); text != "" {
 		fmt.Fprintf(&b, "\n%s\n", text)
 	}
+	for _, t := range cardTexts(m) {
+		fmt.Fprintf(&b, "\n%s\n", t)
+	}
 	return b.String()
 }
 
